@@ -1,0 +1,20 @@
+# Сборка только приложения «Star Gate» (gate/) — APK кладётся в артефакты запуска, Release не создаётся.
+name: gate-apk
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/gate-app]
+    paths: ["gate/**", ".github/workflows/gate.yml"]
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.11.1" }
+      - run: gradle --no-daemon --stacktrace :gate:assembleRelease
+      - uses: actions/upload-artifact@v4
+        with: { name: stargate-gate-apk, path: gate/build/outputs/apk/release/*.apk }
