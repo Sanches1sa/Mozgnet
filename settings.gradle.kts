@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "mozgnet"
 include(":app")
+include(":gate")

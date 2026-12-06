@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Star Gate</title>
+<style>
+:root{--bg:#0b0f17;--card:#141b2b;--line:#24324d;--txt:#cfd6e4;--hi:#f1f5fb;--acc:#a78bfa;--acc2:#2dd4bf;--bad:#f87171;--ok:#34d399;--mut:#8592a8}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,sans-serif;display:flex;flex-direction:column}
+#screens{flex:1;overflow:auto;padding:14px}
+h1{font-size:22px;margin:4px 0 12px;color:var(--hi)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin:10px 0}
+input,select{width:100%;background:#0e1420;border:1px solid var(--line);border-radius:12px;color:var(--hi);padding:11px;font-size:15px;margin:5px 0}
+button{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#0b0f17;border:0;border-radius:14px;padding:11px 16px;font:700 15px system-ui}
+button.g{background:transparent;color:var(--acc2);border:1px solid var(--line);font-weight:600}
+button.s{padding:6px 10px;font-size:13px}
+nav{display:flex;border-top:1px solid var(--line);background:#0e1420;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;color:var(--mut);border-radius:0;padding:12px 4px;font-size:12.5px;font-weight:600}
+nav button.on{color:var(--acc2)}
+.hidden{display:none!important}
+#msgs{display:flex;flex-direction:column;gap:8px;padding-bottom:140px}
+.m{max-width:86%;padding:10px 13px;border-radius:16px;white-space:pre-wrap;word-break:break-word}
+.m.u{align-self:flex-end;background:#27375c;color:var(--hi)}
+.m.b{align-self:flex-start;background:var(--card);border:1px solid var(--line)}
+.m.e{align-self:center;color:var(--bad);font-size:13px}
+#dock{position:fixed;left:0;right:0;bottom:56px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px;background:linear-gradient(transparent,var(--bg) 40%);pointer-events:none}
+#dock>*{pointer-events:auto}
+#orb{width:74px;height:74px;border-radius:50%;border:0;background:radial-gradient(circle at 35% 30%,#d8cbff,var(--acc) 45%,var(--acc2));box-shadow:0 0 28px rgba(167,139,250,.55);font-size:30px;color:#0b0f17}
+#orb.listening{animation:pulse 1s infinite}#orb.thinking{filter:saturate(.4)}
+@keyframes pulse{50%{transform:scale(1.12);box-shadow:0 0 44px rgba(45,212,191,.8)}}
+#typed{display:flex;gap:6px;width:100%;max-width:520px}#typed input{margin:0}
+.dev{display:flex;align-items:center;gap:10px}.dev .ic{font-size:26px}.dev .nm{color:var(--hi);font-weight:700}.dev .sub{color:var(--mut);font-size:12.5px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--mut);margin-right:5px}.dot.ok{background:var(--ok)}.dot.off{background:var(--bad)}
+.code{font-size:36px;letter-spacing:6px;text-align:center;color:var(--hi);font-weight:800;margin:6px 0}
+.mut{color:var(--mut);font-size:13px}
+</style></head><body>
+<div id="screens">
+  <section id="s-setup" class="hidden">
+    <h1>🌀 Star Gate</h1>
+    <div class="card"><b>Облако</b>
+      <input id="url" placeholder="http://192.168.1.10:8077" inputmode="url" autocapitalize="off">
+      <button class="g" id="scanBtn">🔍 Найти облако в Wi-Fi</button> <span class="mut" id="scanSt"></span>
+      <div id="found"></div></div>
+    <div class="card"><b>Вход владельца</b>
+      <input id="pw" type="password" placeholder="пароль панели облака">
+      <button id="loginBtn">Войти</button> <div class="mut" id="loginSt"></div></div>
+  </section>
+  <section id="s-chat" class="hidden"><div id="msgs"></div></section>
+  <section id="s-dev" class="hidden">
+    <h1>Устройства</h1><div id="devs"></div>
+    <div class="card"><b>➕ Добавить устройство</b>
+      <div class="mut">Токен вводить не нужно: покажу код, устройство отправит его в облако и получит свой ключ.</div>
+      <input id="dname" placeholder="название (Кухня, Плата-1…)"><input id="droom" placeholder="комната">
+      <select id="dskill"></select><button id="dadd">Получить код</button><div id="inv"></div></div>
+  </section>
+  <section id="s-more" class="hidden">
+    <h1>Ещё</h1>
+    <div class="card"><div class="mut">Облако</div><div id="cur" style="color:var(--hi)"></div>
+      <label class="mut"><input type="checkbox" id="vsay" style="width:auto"> озвучивать ответы</label></div>
+    <div class="card"><button class="g" id="outBtn">Выйти</button></div>
+    <div class="mut" style="text-align:center">Star Gate · приложение в стиле колонки Алисы · облако ≥ 3.352</div>
+  </section>
+</div>
+<div id="dock" class="hidden"><div id="typed"><input id="ti" placeholder="Напишите или нажмите шар и говорите"><button id="tb" class="s">➤</button></div><button id="orb">🎙</button></div>
+<nav id="nav" class="hidden"><button data-t="chat" class="on">💬<br>Диалог</button><button data-t="dev">📻<br>Устройства</button><button data-t="more">⚙<br>Ещё</button></nav>
+<script>
+const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let BASE=(Gate.load('base')||'').replace(/\/+$/,''), chatId='', seq=0, waits={};
+window.onGate=(id,j)=>{const f=waits[id];delete waits[id];if(f)f(j)};
+const wait=(fn)=>new Promise(res=>{const id='g'+(++seq);waits[id]=res;fn(id)});
+async function api(path,body){
+  const out=JSON.parse(await wait(id=>Gate.call(id,body?'POST':'GET',BASE+path,body?JSON.stringify(body):'')));
+  if(!out.status)throw new Error('нет связи с облаком: '+(out.error||''));
+  let d={};try{d=JSON.parse(out.body)}catch(_){}
+  if(out.status===401)throw Object.assign(new Error('нужен вход'),{auth:true});
+  if(out.status>=400)throw new Error(d.error||('HTTP '+out.status));
+  return d;
+}
+function tab(t){['chat','dev','more'].forEach(x=>{$('#s-'+x).classList.toggle('hidden',x!==t)});
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  $('#dock').classList.toggle('hidden',t!=='chat');if(t==='dev')devs();if(t==='more'){$('#cur').textContent=BASE;$('#vsay').checked=Gate.load('say')!=='0'}}
+function shell(on){['#nav'].forEach(s=>$(s).classList.toggle('hidden',!on));$('#s-setup').classList.toggle('hidden',on);if(on)tab('chat');else $('#dock').classList.add('hidden');
+  ['chat','dev','more'].forEach(x=>{if(!on)$('#s-'+x).classList.add('hidden')})}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
+function say(cls,t){const d=document.createElement('div');d.className='m '+cls;d.textContent=t;$('#msgs').appendChild(d);d.scrollIntoView({block:'end'});return d}
+async function send(text){text=(text||'').trim();if(!text)return;say('u',text);const w=say('b','…');
+  try{const r=await api('/api/chat/send',{text,id:chatId||undefined,route:'auto'});if(r.id)chatId=r.id;
+    w.textContent=r.reply||'(пусто)';if(Gate.load('say')!=='0')Gate.speak(r.reply||'')}
+  catch(e){w.className='m e';w.textContent=e.message;if(e.auth)shell(false)}}
+$('#tb').onclick=()=>{const v=$('#ti').value;$('#ti').value='';send(v)};
+$('#ti').onkeydown=e=>{if(e.key==='Enter')$('#tb').click()};
+window.onGateState=s=>{$('#orb').className=s};
+$('#orb').onclick=async()=>{Gate.stopSpeak();$('#orb').className='listening';
+  const r=JSON.parse(await wait(id=>Gate.listen(id)));$('#orb').className='';
+  if(r.error)say('e',r.error);else send(r.text)};
+async function devs(){
+  try{const r=await api('/api/devices');
+    $('#dskill').innerHTML=Object.keys(r.skills).map(k=>'<option value="'+esc(k)+'">'+esc(r.skills[k].split(':')[0])+'</option>').join('');
+    $('#devs').innerHTML=(r.devices.length?'':'<div class="card mut">Устройств со своим ключом пока нет.</div>')+r.devices.map(d=>
+      '<div class="card dev"><div class="ic">📻</div><div style="flex:1"><div class="nm"><span class="dot '+(d.revoked?'off':d.online?'ok':'')+'"></span>'+esc(d.name)+'</div><div class="sub">'+esc(d.room||'без комнаты')+' · '+esc(r.skills[d.skill]?r.skills[d.skill].split(':')[0]:d.skill)+(d.revoked?' · ключ отозван':'')+'</div></div>'+
+      '<button class="g s" data-a="'+(d.revoked?'restore':'revoke')+'" data-id="'+esc(d.id)+'">'+(d.revoked?'вернуть':'отозвать')+'</button></div>').join('');
+    $('#inv').innerHTML=r.invites.map(i=>'<div class="code">'+esc(i.code)+'</div><div class="mut" style="text-align:center">действует ещё '+Math.ceil(i.left/60)+' мин. На устройстве: /api/device/claim?device=ИМЯ&amp;code='+esc(i.code)+'</div>').join('');
+    document.querySelectorAll('#devs [data-a]').forEach(b=>b.onclick=async()=>{await api('/api/devices',{action:b.dataset.a,id:b.dataset.id});devs()});
+  }catch(e){$('#devs').innerHTML='<div class="card mut">'+esc(e.message)+'</div>';if(e.auth)shell(false)}}
+$('#dadd').onclick=async()=>{try{await api('/api/devices',{action:'invite',name:$('#dname').value,room:$('#droom').value,skill:$('#dskill').value});devs()}catch(e){alert(e.message)}};
+$('#vsay').onchange=()=>Gate.save('say',$('#vsay').checked?'1':'0');
+$('#outBtn').onclick=async()=>{try{await api('/api/auth/logout',{})}catch(_){}shell(false)};
+$('#scanBtn').onclick=async()=>{$('#scanSt').textContent='ищу…';
+  const l=JSON.parse(await wait(id=>Gate.scan(id)));$('#scanSt').textContent=l.length?'найдено: '+l.length:'не нашла';
+  $('#found').innerHTML=l.map(o=>'<button class="g s" style="margin:4px" data-u="'+esc(o.cloud)+'">'+esc(o.ip)+' · облако '+esc(o.cloud_ver||'')+'</button>').join('');
+  document.querySelectorAll('#found [data-u]').forEach(b=>b.onclick=()=>{$('#url').value=b.dataset.u.replace(/\/+$/,'')})};
+$('#loginBtn').onclick=async()=>{let u=$('#url').value.trim();if(!u)return $('#loginSt').textContent='укажите адрес облака';
+  if(!/^https?:\/\//.test(u))u='http://'+u;BASE=u.replace(/\/+$/,'');$('#loginSt').textContent='вхожу…';
+  try{await api('/api/auth/login',{password:$('#pw').value});Gate.save('base',BASE);$('#pw').value='';$('#loginSt').textContent='';shell(true)}
+  catch(e){$('#loginSt').textContent=e.message}};
+(async()=>{$('#url').value=BASE;if(BASE){try{await api('/api/auth/me');shell(true);return}catch(_){}}shell(false)})();
+</script></body></html>

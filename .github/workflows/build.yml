@@ -36,11 +36,14 @@ jobs:
       - name: Сборка APK без numpy (если numpy не собрался)
         if: steps.full.outcome != 'success'
         run: gradle --no-daemon --stacktrace assembleRelease -Pmozgnet.numpy=false
+      - name: Сборка APK «Star Gate» (приложение в стиле Алисы)
+        run: gradle --no-daemon --stacktrace :gate:assembleRelease
       - name: Имя APK
         run: |
           VER=$(tr -d ' \r\n' < cloud/VERSION)
           NP=$([ "${{ steps.full.outcome }}" = "success" ] && echo "" || echo "-nonumpy")
           mkdir -p out && cp app/build/outputs/apk/release/app-release.apk "out/mozgnet-1.2.${{ github.run_number }}-cloud${VER}${NP}.apk"
+          cp gate/build/outputs/apk/release/gate-release.apk "out/stargate-gate-1.0.${{ github.run_number }}-cloud${VER}.apk"
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: out/* }
 
