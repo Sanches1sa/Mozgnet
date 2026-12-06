@@ -33,6 +33,17 @@ nav button.on{color:var(--acc2)}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--mut);margin-right:5px}.dot.ok{background:var(--ok)}.dot.off{background:var(--bad)}
 .code{font-size:36px;letter-spacing:6px;text-align:center;color:var(--hi);font-weight:800;margin:6px 0}
 .mut{color:var(--mut);font-size:13px}
+
+:root[data-style=ocean]{--bg:#06141f;--card:#0d2233;--line:#1b4560;--acc:#38bdf8;--acc2:#22d3ee}
+:root[data-style=sunset]{--bg:#1a0e12;--card:#2a1519;--line:#5a2b2f;--acc:#fb923c;--acc2:#f472b6}
+:root[data-style=forest]{--bg:#0a140d;--card:#122019;--line:#24442f;--acc:#84cc16;--acc2:#10b981}
+:root[data-style=cyber]{--bg:#12061c;--card:#1d0c2c;--line:#4b1d6e;--acc:#ff2fa0;--acc2:#ffe600}
+:root[data-style=matrix]{--bg:#020a05;--card:#04150a;--line:#0f4a22;--acc:#18ff6d;--acc2:#0fbf52;--txt:#9df5b8;font-family:ui-monospace,monospace}
+:root[data-style=paper]{--bg:#2a2118;--card:#382c20;--line:#6a5236;--acc:#e0b265;--acc2:#c98f3f;--txt:#e8dcc6;font-family:Georgia,serif}
+:root[data-style=minimal]{--bg:#111;--card:#1a1a1a;--line:#333;--acc:#e5e5e5;--acc2:#bdbdbd}
+.sty{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:14px;margin:6px 0;background:var(--card)}
+.sty.on{border-color:var(--acc2)}.sty.lock{opacity:.55}.sty .sw{width:34px;height:34px;border-radius:50%}
+.seg{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.seg button{background:transparent;color:var(--txt);border:1px solid var(--line);font-weight:600}.seg button.on{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#0b0f17;border:0}
 </style></head><body>
 <div id="screens">
   <section id="s-setup" class="hidden">
@@ -54,7 +65,14 @@ nav button.on{color:var(--acc2)}
       <select id="dskill"></select><button id="dadd">Получить код</button><div id="inv"></div></div>
   </section>
   <section id="s-more" class="hidden">
-    <h1>Ещё</h1>
+    <h1>Настройки</h1>
+    <div class="card"><b>Модель</b><div class="mut">как выбор режима в Grok</div>
+      <div class="seg" id="mMode"></div><div class="mut" id="mModeD"></div></div>
+    <div class="card"><b>Контур ответа</b>
+      <div class="mut">Откуда облако берёт ответ</div><div class="seg" id="mRoute"></div>
+      <label class="mut" style="display:block;margin-top:8px"><input type="checkbox" id="mThink" style="width:auto"> 🧠 Think — длинное рассуждение</label>
+      <div class="mut" style="margin-top:8px">Длина ответа</div><div class="seg" id="mLen"></div></div>
+    <div class="card"><b>🎨 Стили</b><div class="mut" id="qCount"></div><div id="styles"></div></div>
     <div class="card"><div class="mut">Облако</div><div id="cur" style="color:var(--hi)"></div>
       <label class="mut"><input type="checkbox" id="vsay" style="width:auto"> озвучивать ответы</label></div>
     <div class="card"><button class="g" id="outBtn">Выйти</button></div>
@@ -62,7 +80,7 @@ nav button.on{color:var(--acc2)}
   </section>
 </div>
 <div id="dock" class="hidden"><div id="typed"><input id="ti" placeholder="Напишите или нажмите шар и говорите"><button id="tb" class="s">➤</button></div><button id="orb">🎙</button></div>
-<nav id="nav" class="hidden"><button data-t="chat" class="on">💬<br>Диалог</button><button data-t="dev">📻<br>Устройства</button><button data-t="more">⚙<br>Ещё</button></nav>
+<nav id="nav" class="hidden"><button data-t="chat" class="on">💬<br>Диалог</button><button data-t="dev">📻<br>Устройства</button><button data-t="more">⚙<br>Настройки</button></nav>
 <script>
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let BASE=(Gate.load('base')||'').replace(/\/+$/,''), chatId='', seq=0, waits={};
@@ -78,13 +96,13 @@ async function api(path,body){
 }
 function tab(t){['chat','dev','more'].forEach(x=>{$('#s-'+x).classList.toggle('hidden',x!==t)});
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
-  $('#dock').classList.toggle('hidden',t!=='chat');if(t==='dev')devs();if(t==='more'){$('#cur').textContent=BASE;$('#vsay').checked=Gate.load('say')!=='0'}}
+  $('#dock').classList.toggle('hidden',t!=='chat');if(t==='dev')devs();if(t==='more'){$('#cur').textContent=BASE;$('#vsay').checked=Gate.load('say')!=='0';drawCfg();drawStyles()}}
 function shell(on){['#nav'].forEach(s=>$(s).classList.toggle('hidden',!on));$('#s-setup').classList.toggle('hidden',on);if(on)tab('chat');else $('#dock').classList.add('hidden');
   ['chat','dev','more'].forEach(x=>{if(!on)$('#s-'+x).classList.add('hidden')})}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 function say(cls,t){const d=document.createElement('div');d.className='m '+cls;d.textContent=t;$('#msgs').appendChild(d);d.scrollIntoView({block:'end'});return d}
 async function send(text){text=(text||'').trim();if(!text)return;say('u',text);const w=say('b','…');
-  try{const r=await api('/api/chat/send',{text,id:chatId||undefined,route:'auto'});if(r.id)chatId=r.id;
+  try{const c=cfg();const r=await api('/api/chat/send',{text,id:chatId||undefined,route:c.route,long:!!c.think,min_chars:c.len});if(r.id)chatId=r.id;countQuestion();
     w.textContent=r.reply||'(пусто)';if(Gate.load('say')!=='0')Gate.speak(r.reply||'')}
   catch(e){w.className='m e';w.textContent=e.message;if(e.auth)shell(false)}}
 $('#tb').onclick=()=>{const v=$('#ti').value;$('#ti').value='';send(v)};
@@ -104,6 +122,28 @@ async function devs(){
   }catch(e){$('#devs').innerHTML='<div class="card mut">'+esc(e.message)+'</div>';if(e.auth)shell(false)}}
 $('#dadd').onclick=async()=>{try{await api('/api/devices',{action:'invite',name:$('#dname').value,room:$('#droom').value,skill:$('#dskill').value});devs()}catch(e){alert(e.message)}};
 $('#vsay').onchange=()=>Gate.save('say',$('#vsay').checked?'1':'0');
+/* ---- настройки как у Grok: модель (режим), контур (маршрут), Think, длина ---- */
+const MODES={auto:['Авто','сама выбирает глубину',{len:2000,think:false}],fast:['Быстрый','короткие ответы ≈1000 знаков',{len:1000,think:false}],expert:['Эксперт','длинный ответ ≈3500 знаков + рассуждение',{len:3500,think:true}]};
+const ROUTES={auto:'Авто',cloud:'Облако',board:'Плата'};
+const cfg=()=>{try{return Object.assign({mode:'auto',route:'auto',think:false,len:2000},JSON.parse(Gate.load('cfg')||'{}'))}catch(_){return{mode:'auto',route:'auto',think:false,len:2000}}};
+const setCfg=c=>Gate.save('cfg',JSON.stringify(c));
+function seg(el,items,cur,fn){el.innerHTML=items.map(([k,t])=>'<button data-k="'+k+'" class="'+(String(k)===String(cur)?'on':'')+'">'+esc(t)+'</button>').join('');el.querySelectorAll('button').forEach(b=>b.onclick=()=>fn(b.dataset.k))}
+function drawCfg(){const c=cfg();
+  seg($('#mMode'),Object.keys(MODES).map(k=>[k,MODES[k][0]]),c.mode,k=>{const m=MODES[k][2];setCfg(Object.assign(c,{mode:k,len:m.len,think:m.think}));drawCfg()});
+  $('#mModeD').textContent=MODES[c.mode][1];
+  seg($('#mRoute'),Object.keys(ROUTES).map(k=>[k,ROUTES[k]]),c.route,k=>{setCfg(Object.assign(c,{route:k}));drawCfg()});
+  seg($('#mLen'),[[1000,'1000'],[2000,'2000'],[3500,'3500']],c.len,k=>{setCfg(Object.assign(c,{len:+k}));drawCfg()});
+  $('#mThink').checked=!!c.think;$('#mThink').onchange=()=>setCfg(Object.assign(cfg(),{think:$('#mThink').checked}))}
+/* ---- стили: каждый за замком, открываются по числу вопросов нейросети ---- */
+const STY=[['gate','🌀 Звёздные врата',0],['ocean','🌊 Океан',5],['forest','🌲 Лес',15],['sunset','🌇 Закат',30],['cyber','🌆 Киберпанк',60],['paper','📜 Пергамент',120],['minimal','▫ Минимализм',250],['matrix','🟩 Матрица',500]];
+const asked=()=>parseInt(Gate.load('asked')||'0',10)||0;
+function applyStyle(k){if(k==='gate')document.documentElement.removeAttribute('data-style');else document.documentElement.setAttribute('data-style',k)}
+function drawStyles(){const n=asked(),cur=Gate.load('style')||'gate';
+  $('#qCount').textContent='Вопросов нейросети задано: '+n+'. Новые стили открываются по мере общения.';
+  $('#styles').innerHTML=STY.map(([k,t,need])=>{const lock=n<need;return '<div class="sty '+(lock?'lock':'')+(k===cur?' on':'')+'" data-k="'+k+'" data-l="'+(lock?1:0)+'"><div class="sw" style="background:'+({gate:'linear-gradient(135deg,#a78bfa,#2dd4bf)',ocean:'#38bdf8',forest:'#84cc16',sunset:'linear-gradient(135deg,#fb923c,#f472b6)',cyber:'linear-gradient(135deg,#ff2fa0,#ffe600)',paper:'#e0b265',minimal:'#e5e5e5',matrix:'#18ff6d'})[k]+'"></div><div style="flex:1"><b style="color:var(--hi)">'+t+'</b><div class="mut">'+(lock?'🔒 ещё '+(need-n)+' '+(need-n===1?'вопрос':'вопросов')+' (нужно '+need+')':(k===cur?'выбран':'открыт'))+'</div></div></div>'}).join('');
+  $('#styles').querySelectorAll('.sty').forEach(d=>d.onclick=()=>{if(d.dataset.l==='1')return;Gate.save('style',d.dataset.k);applyStyle(d.dataset.k);drawStyles()})}
+function countQuestion(){const n=asked()+1;Gate.save('asked',String(n));const u=STY.find(([,,need])=>need===n);if(u)say('e','🔓 Открыт стиль: '+u[1])}
+applyStyle(Gate.load('style')||'gate');
 $('#outBtn').onclick=async()=>{try{await api('/api/auth/logout',{})}catch(_){}shell(false)};
 $('#scanBtn').onclick=async()=>{$('#scanSt').textContent='ищу…';
   const l=JSON.parse(await wait(id=>Gate.scan(id)));$('#scanSt').textContent=l.length?'найдено: '+l.length:'не нашла';
