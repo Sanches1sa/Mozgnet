@@ -44,6 +44,7 @@ import java.util.concurrent.Executors;
  */
 public class MainActivity extends Activity {
     WebView web;
+    android.widget.FrameLayout root;
     final Handler ui = new Handler(Looper.getMainLooper());
     final ExecutorService pool = Executors.newFixedThreadPool(4);
     TextToSpeech tts;
@@ -60,8 +61,14 @@ public class MainActivity extends Activity {
         cookie = sp.getString("cookie", "");
         web = new WebView(this);
         web.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        setContentView(web);
-        web.setOnApplyWindowInsetsListener((View v, WindowInsets in) -> {
+        // v1.3: WebView — в контейнере; отступы от строки состояния, выреза и жестов задаются КОНТЕЙНЕРУ.
+        // Отступ самому WebView содержимое не соблюдает: окна с position:fixed (панель настроек облака)
+        // заезжали под часы и значки.
+        root = new android.widget.FrameLayout(this);
+        root.setBackgroundColor(0xFF0B0F17);
+        root.addView(web, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
+        root.setOnApplyWindowInsetsListener((View v, WindowInsets in) -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 Insets b = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 Insets ime = in.getInsets(WindowInsets.Type.ime());
@@ -70,7 +77,7 @@ public class MainActivity extends Activity {
                 v.setPadding(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(),
                         in.getSystemWindowInsetRight(), in.getSystemWindowInsetBottom());
             }
-            return in;
+            return Build.VERSION.SDK_INT >= 30 ? WindowInsets.CONSUMED : in;   // WebView внутри отступы уже не нужны
         });
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);

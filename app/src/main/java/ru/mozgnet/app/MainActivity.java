@@ -38,6 +38,7 @@ import java.net.InetAddress;
 public class MainActivity extends Activity {
     static final String HOME = "file:///android_asset/home/index.html";
     WebView web;
+    android.widget.FrameLayout root;
     volatile boolean onHome = true;
     private ValueCallback<Uri[]> fileCb;
 
@@ -64,10 +65,16 @@ public class MainActivity extends Activity {
         super.onCreate(saved);
         web = new WebView(this);
         web.setLayoutParams(new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        setContentView(web);
+        // v1.3: WebView — в контейнере; отступы от строки состояния, выреза и жестов задаются КОНТЕЙНЕРУ.
+        // Отступ самому WebView содержимое не соблюдает: окна с position:fixed (панель настроек облака)
+        // заезжали под часы и значки.
+        root = new android.widget.FrameLayout(this);
+        root.setBackgroundColor(0xFF0B0F17);
+        root.addView(web, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
         // Android 15: окно рисуется под строкой состояния и жестами — отступаем,
         // чтобы шапка облака не залезала под часы, а поле ввода — под жесты
-        web.setOnApplyWindowInsetsListener((View v, WindowInsets in) -> {
+        root.setOnApplyWindowInsetsListener((View v, WindowInsets in) -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 Insets b = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 Insets ime = in.getInsets(WindowInsets.Type.ime());
@@ -76,7 +83,7 @@ public class MainActivity extends Activity {
                 v.setPadding(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(),
                         in.getSystemWindowInsetRight(), in.getSystemWindowInsetBottom());
             }
-            return in;
+            return Build.VERSION.SDK_INT >= 30 ? WindowInsets.CONSUMED : in;   // WebView внутри отступы уже не нужны
         });
 
         WebSettings s = web.getSettings();
