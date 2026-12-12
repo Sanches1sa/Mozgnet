@@ -39,6 +39,7 @@ public class MainActivity extends Activity {
     static final String HOME = "file:///android_asset/home/index.html";
     WebView web;
     android.widget.FrameLayout root;
+    HoloView holo;
     volatile boolean onHome = true;
     private ValueCallback<Uri[]> fileCb;
 
@@ -72,6 +73,7 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(0xFF0B0F17);
         root.addView(web, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
+        setHolo(getSharedPreferences("mozgnet", MODE_PRIVATE).getBoolean("holo", true));
         // Android 15: окно рисуется под строкой состояния и жестами — отступаем,
         // чтобы шапка облака не залезала под часы, а поле ввода — под жесты
         root.setOnApplyWindowInsetsListener((View v, WindowInsets in) -> {
@@ -220,6 +222,26 @@ public class MainActivity extends Activity {
     void startCloud() {
         Intent i = new Intent(this, CloudService.class);
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+    }
+
+    /** v1.4: «голограмма» — стекло терминала в духе Pip-Boy: зелёный монохром экрана + слой развёртки сверху. */
+    void setHolo(boolean on) {
+        getSharedPreferences("mozgnet", MODE_PRIVATE).edit().putBoolean("holo", on).apply();
+        if (on) {
+            web.setLayerType(View.LAYER_TYPE_HARDWARE, HoloView.tint());
+            if (holo == null) {
+                holo = new HoloView(this);
+                root.addView(holo, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            }
+            root.setBackgroundColor(0xFF020A05);
+        } else {
+            web.setLayerType(View.LAYER_TYPE_NONE, null);
+            if (holo != null) {
+                root.removeView(holo);
+                holo = null;
+            }
+            root.setBackgroundColor(0xFF0B0F17);
+        }
     }
 
     void goHome() {

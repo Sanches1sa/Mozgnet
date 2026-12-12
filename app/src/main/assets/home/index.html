@@ -52,6 +52,11 @@
   <div class="err" id="rErr"></div>
 </div>
 
+<div class="card" id="cHolo">
+  <h2>Экран</h2>
+  <div class="row sw" style="flex-wrap:nowrap"><input type="checkbox" id="hOn"><label for="hOn">Голограмма: стекло терминала, как Pip-Boy (зелёный экран, развёртка, блик)</label></div>
+</div>
+
 <div class="card" id="cLocal">
   <h2>Облако в телефоне</h2>
   <div class="row"><span class="dot wait" id="lDot"></span><span id="lState">запускается…</span></div>
@@ -132,6 +137,7 @@ function refresh() {
   const i = J(M.info(), {}); INFO = i;
   $('#ver').textContent = 'mozgnet ' + (i.app || '') ;
   $('#lOn').checked = i.local_on !== false;
+  $('#hOn').checked = i.holo !== false;
   $('#nIp').textContent = 'Телефон в сети: ' + (i.ip || 'нет Wi-Fi');
   const st = i.status || {};
   const dot = $('#lDot');
@@ -315,6 +321,7 @@ $('#macCred').onclick = () => {
 };
 $('#scan').onclick = () => { if (!M) return; $('#scan').disabled = true; $('#scanBar').style.width = '0'; $('#scanTxt').textContent = 'ищу…'; M.scan(); };
 $('#manGo').onclick = () => { const ip = $('#manIp').value.trim(); if (!ip || !M) return; if (isLoop(ip)) { alert('127.0.0.1 / localhost — это сам телефон, по такому адресу ничего не загрузится. Впиши IP платы или компьютера в Wi-Fi, напр. 192.168.1.50'); return; } $('#manGo').disabled = true; M.probe(ip); };
+$('#hOn').onchange = () => { M.setHolo($('#hOn').checked); };
 $('#lOn').onchange = () => { M.setLocal($('#lOn').checked); setTimeout(refresh, 600); };
 $('#openLocal').onclick = () => M.openLocal();
 $('#brLocal').onclick = () => INFO.ip && M.browser('http://' + INFO.ip + ':' + (INFO.port || 8077) + '/');

@@ -51,6 +51,7 @@ public class Bridge {
             o.put("ip", Scanner.myIp());
             o.put("port", CloudService.PORT);
             o.put("local_on", prefs.getBoolean("local_on", true));
+            o.put("holo", prefs.getBoolean("holo", true));
             o.put("service", CloudService.running);
             o.put("remote_on", prefs.getBoolean("remote_on", false));
             o.put("remote_url", prefs.getString("remote_url", ""));
@@ -70,6 +71,13 @@ public class Bridge {
         } catch (Exception ignored) {
         }
         return o.toString();
+    }
+
+    /** v1.4: голограмма (стекло терминала) вкл/выкл. */
+    @JavascriptInterface
+    public void setHolo(boolean on) {
+        if (!ok()) return;
+        act.runOnUiThread(() -> act.setHolo(on));
     }
 
     @JavascriptInterface
