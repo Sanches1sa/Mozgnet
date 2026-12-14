@@ -20,6 +20,8 @@ val copyMozgAssets = tasks.register<Sync>("copyMozgAssets") {
         includeEmptyDirs = false
     }
     from(rootProject.file("launcher/app/n12_mac.sh")) { into("board") }
+    from(rootProject.file("launcher/app/n12_deploy.sh")) { into("board") }     // v1.5: обновление платы из ZIP
+    from(rootProject.file("launcher/app/n12_setcfg.py")) { into("board") }
 }
 val withNumpy = (project.findProperty("mozgnet.numpy") ?: "true").toString() == "true"
 

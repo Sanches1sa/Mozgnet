@@ -379,6 +379,14 @@ public class Bridge {
         }, "mac").start();
     }
 
+    /** v1.5: обновить плату из ZIP (выбор файла на телефоне, установка по SSH). Ход — window.onBoardUpd(ip, шаг). */
+    @JavascriptInterface
+    public void updateBoard(String ip) {
+        if (!ok()) return;
+        String user = prefs.getString("b_user", "arduino"), pass = prefs.getString("b_pass", "");
+        act.runOnUiThread(() -> act.pickBoardZip(ip, user, pass));
+    }
+
     /** v1.2: MAC телефона (root). Ответ — window.onPhone(состояние). */
     @JavascriptInterface
     public void phoneInfo() {

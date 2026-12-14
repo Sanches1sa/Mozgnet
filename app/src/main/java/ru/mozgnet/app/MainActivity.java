@@ -258,8 +258,41 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** v1.5: обновление платы из ZIP — выбор файла, затем SSH-установка (BoardUpdate). */
+    String updIp, updUser, updPass;
+
+    void pickBoardZip(String ip, String user, String pass) {
+        updIp = ip;
+        updUser = user;
+        updPass = pass;
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/zip", "application/x-zip-compressed", "application/octet-stream"});
+        try {
+            startActivityForResult(i, 8);
+        } catch (Exception e) {
+            web.evaluateJavascript("window.onBoardUpd&&onBoardUpd(" + org.json.JSONObject.quote(ip) + ","
+                    + BoardUpdate.msg("error", "⚠️ не открылся выбор файла: " + e.getMessage(), true, false) + ")", null);
+        }
+    }
+
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
+        if (req == 8) {
+            final String ip = updIp;
+            if (res != RESULT_OK || data == null || data.getData() == null) {
+                web.evaluateJavascript("window.onBoardUpd&&onBoardUpd(" + org.json.JSONObject.quote(ip) + ","
+                        + BoardUpdate.msg("error", "ZIP не выбран", true, false) + ")", null);
+                return;
+            }
+            final android.net.Uri uri = data.getData();
+            final String user = updUser, pass = updPass;
+            new Thread(() -> BoardUpdate.run(this, uri, ip, user, pass, o -> runOnUiThread(() ->
+                    web.evaluateJavascript("window.onBoardUpd&&onBoardUpd(" + org.json.JSONObject.quote(ip) + "," + o + ")", null))),
+                    "board-update").start();
+            return;
+        }
         if (req == 7 && fileCb != null) {
             fileCb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
             fileCb = null;

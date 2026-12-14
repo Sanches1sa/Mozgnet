@@ -168,6 +168,8 @@ function hostHtml(h) {
       '<button class="g s" data-mac="spin" data-ip="' + esc(h.ip) + '">вращать…</button>' +
       '<button class="g s" data-mac="stop" data-ip="' + esc(h.ip) + '">стоп</button>' +
       '<button class="g s" data-mac="restore" data-ip="' + esc(h.ip) + '">заводской</button></div>' +
+      '<div class="row"><button class="s" data-upd="' + esc(h.ip) + '">⬆ Обновить плату из ZIP</button></div>' +
+      '<pre class="mut upd" id="up_' + esc(h.ip.replace(/\./g, '_')) + '" style="white-space:pre-wrap;max-height:220px;overflow:auto;margin:4px 0"></pre>' +
       '<div class="mut" id="cr_' + esc(h.ip.replace(/\./g, '_')) + '"></div>';
   }
   if (h.cloud) {
@@ -194,6 +196,7 @@ function drawHosts() {
     M.connectBoard(b.dataset.conn, 'http://' + INFO.ip + ':' + (INFO.port || 8077), INFO.token);
   });
   document.querySelectorAll('[data-mac]').forEach(b => b.onclick = () => macGo(b.dataset.ip, b.dataset.mac));
+  document.querySelectorAll('[data-upd]').forEach(b => b.onclick = () => updGo(b.dataset.upd));
   document.querySelectorAll('[data-connpc]').forEach(b => b.onclick = () => {
     const clouds = Object.values(hosts).filter(x => x.cloud && !x.me);
     const c = clouds.length === 1 ? clouds[0] : clouds[(+prompt('Номер облака:\n' + clouds.map((x, i) => (i + 1) + ') ' + x.cloud).join('\n'), '1') || 1) - 1];
@@ -211,6 +214,35 @@ function note(base, txt) {
   const el = document.getElementById('cr_' + ip.replace(/\./g, '_'));
   if (el) el.textContent = txt;
 }
+
+// v1.5: обновление платы из ZIP с телефона (SSH: копия ZIP, распаковка, n12_deploy.sh — как лаунчер на компьютере)
+const updLog = {};
+function updGo(ip) {
+  const u = J(M.boardUser(), {});
+  if (!u.has_pass) {
+    const user = prompt('Логин платы для SSH:', u.user || 'arduino');
+    if (user === null) return;
+    const pass = prompt('Пароль платы (нужен для SSH; хранится только в приложении):', '');
+    if (!pass) return;
+    M.setBoardUser(user, pass);
+  }
+  if (!confirm('Выбери ZIP приложения платы (например neuro12-board-2_126_0.zip). Плата остановится, обновится ' +
+      '(память платы сохраняется), скетч соберётся и зальётся заново — это несколько минут. Продолжить?')) return;
+  updLog[ip] = [];
+  updShow(ip, '…выбери файл ZIP');
+  M.updateBoard(ip);
+}
+function updShow(ip, line) {
+  const el = document.getElementById('up_' + ip.replace(/\./g, '_'));
+  (updLog[ip] = updLog[ip] || []).push(line);
+  if (updLog[ip].length > 60) updLog[ip].splice(0, updLog[ip].length - 60);
+  if (el) { el.textContent = updLog[ip].join('\n'); el.scrollTop = el.scrollHeight; }
+}
+window.onBoardUpd = (ip, r) => {
+  updShow(ip, r.text || '');
+  if (r.done && !r.ok && /неверный логин/.test(r.text || '')) M.setBoardUser('', '');
+  if (r.done && r.ok) setTimeout(() => { const s = $('#scan'); if (s) s.click(); }, 20000);
+};
 
 // v1.1: вращение MAC платы с телефона (SSH, как лаунчер на компьютере)
 function macGo(ip, mode) {
