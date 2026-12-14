@@ -142,6 +142,26 @@ public class BoardUpdate {
         return code;
     }
 
+    static class Res {
+        int code = -1;
+        String out = "";
+    }
+
+    private static Res execRes(Session s, String cmd) throws Exception {
+        ChannelExec ch = (ChannelExec) s.openChannel("exec");
+        ch.setCommand(cmd);
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        ch.setOutputStream(buf);
+        ch.connect(10000);
+        long t0 = System.currentTimeMillis();
+        while (!ch.isClosed() && System.currentTimeMillis() - t0 < 15000) Thread.sleep(100);
+        Res r = new Res();
+        r.code = ch.getExitStatus();
+        r.out = new String(buf.toByteArray(), StandardCharsets.UTF_8);
+        ch.disconnect();
+        return r;
+    }
+
     private static byte[] asset(Context c, String name) throws Exception {
         try (InputStream in = c.getAssets().open(name)) {
             return CloudService.readAll(in);
@@ -199,9 +219,52 @@ public class BoardUpdate {
                     + "URL=$(python3 -c \"import json,sys;print(json.load(open(sys.argv[1])).get('cloud_url',''))\" \"$C\" 2>/dev/null); "
                     + "TOK=$(python3 -c \"import json,sys;print(json.load(open(sys.argv[1])).get('token',''))\" \"$C\" 2>/dev/null); ";
             out.put(msg("deploy", "ставлю: стоп приложения, замена с переносом памяти платы, сборка и заливка скетча (несколько минут)…", false, true));
-            int code = exec(s, cfg + "bash ~/ArduinoApps/n12_deploy.sh \"$URL\" \"$TOK\" 2>&1", out, "deploy", pass, 25L * 60 * 1000);
-            if (code == -2) throw new Exception("установка идёт дольше 25 минут — проверь плату в App Lab");
-            if (code != 0) throw new Exception("установка не прошла (код " + code + ") — строки выше подскажут причину");
+            // v1.5.2: установка идёт НА ПЛАТЕ отдельно от SSH (setsid nohup) — обрыв связи, блокировка экрана или
+            // смена сети телефона её не прерывают. Ход читаем из ~/ArduinoApps/n12_update.log, переподключаясь.
+            String start = "cd ~/ArduinoApps && rm -f n12_update.log && " + cfg
+                    + "setsid nohup bash -c 'bash ~/ArduinoApps/n12_deploy.sh \"$0\" \"$1\"; echo \"N12_EXIT:$?\"' \"$URL\" \"$TOK\" "
+                    + "> ~/ArduinoApps/n12_update.log 2>&1 < /dev/null & echo started";
+            if (exec(s, start, new Out() { public void put(JSONObject o) { } }, "deploy", pass, 20000) != 0)
+                throw new Exception("установка не запустилась на плате");
+            long off = 0, t0 = System.currentTimeMillis();
+            int drops = 0;
+            Integer exit = null;
+            while (System.currentTimeMillis() - t0 < 30L * 60 * 1000) {
+                Thread.sleep(3000);
+                try {
+                    if (s == null || !s.isConnected()) {
+                        s = open(host, user, pass);
+                        out.put(msg("deploy", "…связь с платой восстановлена, установка шла сама", false, true));
+                    }
+                    Res r = execRes(s, "cat ~/ArduinoApps/n12_update.log 2>/dev/null | tail -c +" + (off + 1) + " | head -c 200000");
+                    String chunk = r.out;
+                    int nl = chunk.lastIndexOf('\n');
+                    if (nl >= 0) {
+                        chunk = chunk.substring(0, nl + 1);                  // только целые строки
+                        off += chunk.getBytes(StandardCharsets.UTF_8).length;
+                        for (String ln : chunk.split("\n")) {
+                            String t = ln.trim();
+                            if (t.startsWith("N12_EXIT:")) {
+                                try { exit = Integer.parseInt(t.substring(9).trim()); } catch (Exception e) { exit = -9; }
+                            } else if (!t.isEmpty()) {
+                                out.put(msg("deploy", pass.isEmpty() ? t : t.replace(pass, "•••"), false, true));
+                            }
+                        }
+                    }
+                    drops = 0;
+                    if (exit != null) break;
+                } catch (Exception e) {
+                    drops++;
+                    if (s != null) s.disconnect();
+                    s = null;
+                    if (drops == 1)
+                        out.put(msg("deploy", "…связь с платой прервалась — установка идёт на самой плате, переподключаюсь", false, true));
+                    if (drops > 60) throw new Exception("плата не отвечает по SSH больше 3 минут — установка, скорее всего, "
+                            + "идёт или закончилась на плате; через несколько минут нажми «Сканировать сеть»");
+                }
+            }
+            if (exit == null) throw new Exception("установка идёт дольше 30 минут — проверь плату в App Lab (журнал ~/ArduinoApps/n12_update.log)");
+            if (exit != 0) throw new Exception("установка не прошла (код " + exit + ") — строки выше подскажут причину");
             out.put(msg("done", "✅ плата обновлена до v" + ins.optString("version") + " и запущена", true, true));
         } catch (Exception e) {
             String m = String.valueOf(e.getMessage());
