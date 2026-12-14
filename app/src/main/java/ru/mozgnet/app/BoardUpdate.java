@@ -65,6 +65,8 @@ public class BoardUpdate {
             }
             if (mainName == null) throw new Exception("в ZIP нет python/main.py — это не приложение платы neuro_12");
             prefix = mainName.substring(0, mainName.length() - "python/main.py".length());
+            if (!prefix.matches("[A-Za-z0-9._ -]*/?"))
+                throw new Exception("странное имя папки в архиве: " + prefix);
             if (prefix.split("/").length > 1 && !prefix.isEmpty())
                 throw new Exception("приложение лежит слишком глубоко в архиве: " + prefix);
             String src = new String(mainPy, StandardCharsets.UTF_8);
@@ -175,7 +177,7 @@ public class BoardUpdate {
             // распаковка в neuro_12.new (python3 есть на плате всегда; unzip — не всегда)
             String unpack = "cd ~/ArduinoApps && rm -rf neuro_12.new && python3 - <<'PY'\n"
                     + "import zipfile, os\n"
-                    + "pre = " + JSONObject.quote(prefix) + "\n"
+                    + "pre = '" + prefix + "'\n"            // v1.5.1: без JSON-экранирования (было 'board\\/' — 0 файлов)
                     + "z = zipfile.ZipFile('n12_update.zip')\n"
                     + "n = 0\n"
                     + "for i in z.infolist():\n"
@@ -188,8 +190,10 @@ public class BoardUpdate {
                     + "        f.write(z.read(i))\n"
                     + "    n += 1\n"
                     + "print('распаковано файлов:', n)\n"
+                    + "raise SystemExit(0 if n else 3)\n"
                     + "PY\n";
-            if (exec(s, unpack, out, "unpack", pass, 120000) != 0) throw new Exception("ZIP не распаковался на плате");
+            if (exec(s, unpack, out, "unpack", pass, 120000) != 0)
+                throw new Exception("ZIP не распаковался на плате — плата не тронута, работает прежняя версия");
             // прежние адрес облака и токен платы — те же (n12_setcfg иначе сотрёт адрес)
             String cfg = "APP=~/ArduinoApps/neuro_12; C=\"$APP/neuro12_config.json\"; [ -f \"$C\" ] || C=\"$APP/python/neuro12_config.json\"; "
                     + "URL=$(python3 -c \"import json,sys;print(json.load(open(sys.argv[1])).get('cloud_url',''))\" \"$C\" 2>/dev/null); "
