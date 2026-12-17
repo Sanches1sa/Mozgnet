@@ -157,3 +157,105 @@ func min2(a, b int) int {
 	}
 	return b
 }
+
+// ---- v3.386: «Спрятать плату» — вход закрыт (кроме сервера), интернет открыт ----
+
+// serverIPForBoard — IP этого компьютера (сервера) в подсети платы, который
+// плате разрешено пускать к себе. Если облако в домашней сети на другом ПК —
+// берём его хост.
+func serverIPForBoard() string {
+	c := getCfg()
+	if u, ok := remoteCloud(); ok {
+		h := u
+		if i := strings.Index(h, "://"); i >= 0 {
+			h = h[i+3:]
+		}
+		if i := strings.IndexAny(h, "/"); i >= 0 {
+			h = h[:i]
+		}
+		if i := strings.LastIndex(h, ":"); i >= 0 {
+			h = h[:i]
+		}
+		if ip := net.ParseIP(h); ip != nil && ip.To4() != nil {
+			return h
+		}
+	}
+	return pcIPFor(c.IP)
+}
+
+func boardHideScript(srv string) string {
+	tmpl := `set -e
+cat > /usr/local/sbin/n12-lockdown-apply.sh <<'N12EOF'
+#!/bin/sh
+if command -v nft >/dev/null 2>&1; then
+  cat > /etc/n12lock.nft <<'NFTEOF'
+flush ruleset
+table inet n12lock {
+  chain input { type filter hook input priority 0 ; policy drop ; iif "lo" accept ; ct state established,related accept ; udp sport 67 udp dport 68 accept ; ip saddr __IP__ accept ; }
+  chain forward { type filter hook forward priority 0 ; policy drop ; }
+  chain output { type filter hook output priority 0 ; policy accept ; }
+}
+NFTEOF
+  nft -f /etc/n12lock.nft
+else
+  iptables -F; iptables -X 2>/dev/null || true
+  iptables -P INPUT DROP; iptables -P FORWARD DROP; iptables -P OUTPUT ACCEPT
+  iptables -A INPUT -i lo -j ACCEPT
+  iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+  iptables -A INPUT -p udp --sport 67 --dport 68 -j ACCEPT
+  iptables -A INPUT -s __IP__ -j ACCEPT
+fi
+N12EOF
+chmod 755 /usr/local/sbin/n12-lockdown-apply.sh
+cat > /etc/systemd/system/n12-lockdown.service <<'N12EOF'
+[Unit]
+Description=neuro12 board lockdown (allow only __IP__)
+DefaultDependencies=no
+Before=network-pre.target
+Wants=network-pre.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/n12-lockdown-apply.sh
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target
+N12EOF
+systemctl daemon-reload
+systemctl enable n12-lockdown.service >/dev/null 2>&1 || true
+sh /usr/local/sbin/n12-lockdown-apply.sh
+echo "Вход на плату закрыт (кроме __IP__), выход в интернет открыт, правило переживёт перезагрузку."`
+	return strings.ReplaceAll(tmpl, "__IP__", srv)
+}
+
+func boardUnhideScript() string {
+	return `set -e
+systemctl disable --now n12-lockdown.service >/dev/null 2>&1 || true
+rm -f /etc/systemd/system/n12-lockdown.service /usr/local/sbin/n12-lockdown-apply.sh /etc/n12lock.nft
+systemctl daemon-reload 2>/dev/null || true
+if command -v nft >/dev/null 2>&1; then nft flush ruleset 2>/dev/null || true; fi
+if command -v iptables >/dev/null 2>&1; then iptables -P INPUT ACCEPT; iptables -P FORWARD ACCEPT; iptables -P OUTPUT ACCEPT; iptables -F; iptables -X 2>/dev/null || true; fi
+echo "Защита снята: сеть платы снова открыта."`
+}
+
+func hideBoard() {
+	srv := serverIPForBoard()
+	if ip := net.ParseIP(srv); ip == nil || ip.To4() == nil {
+		logf("Не удалось определить IP сервера в подсети платы. Найди плату и проверь, что она в той же сети.")
+		return
+	}
+	if getCfg().IP == "" {
+		logf("Плата ещё не найдена — найди плату, затем «Спрятать плату».")
+		return
+	}
+	logf("Прячу плату: вход закрыт (кроме %s), выход в интернет оставлен…", srv)
+	sudoRun("Скрыть плату в сети", boardHideScript(srv), 5*time.Minute)
+}
+
+func unhideBoard() {
+	if getCfg().IP == "" {
+		logf("Плата ещё не найдена.")
+		return
+	}
+	logf("Открываю сеть платы обратно…")
+	sudoRun("Открыть сеть платы", boardUnhideScript(), 2*time.Minute)
+}
