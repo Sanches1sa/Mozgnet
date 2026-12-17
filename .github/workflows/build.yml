@@ -60,6 +60,11 @@ jobs:
           GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o ../../out/neuro12-start.exe .
           mkdir -p ../bin
           for a in amd64 arm64; do GOOS=linux GOARCH=$a CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o ../bin/neuro12-start-linux-$a .; done
+      - name: Клиент neuro12-app (один .exe + Linux)
+        run: |
+          cd launcher/clientapp
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o ../../out/neuro12-app.exe .
+          for a in amd64 arm64; do GOOS=linux GOARCH=$a CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o ../../out/neuro12-app-linux-$a .; done
       - name: Облако, плата, пакет для Linux
         run: |
           CV=$(tr -d ' \r\n' < cloud/VERSION); BV=$(grep -oP 'APP_VERSION = "\K[^"]+' board/python/main.py)

@@ -1,0 +1,177 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Star Gate</title><style>
+:root{color-scheme:dark;--bg:#0b1119;--panel:#0f1824;--side:#0c141e;--line:#1f2d3d;--ink:#e9f2fb;--mut:#90a4ba;--acc:#54dbc1;--accink:#06261f;--u:#173a53;--a:#111f2e}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,Segoe UI,Roboto,sans-serif;display:flex;height:100%;overflow:hidden}
+/* ---- боковая панель бесед ---- */
+#side{width:256px;flex:0 0 256px;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column}
+.brand{display:flex;align-items:center;gap:10px;padding:16px 16px 10px}
+.ring{width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 50% 38%,#8ff6e0,#54dbc1 62%,#1f9d8a)}
+.brand b{font-size:15px;letter-spacing:.04em}
+.newbtn{margin:6px 12px 10px;padding:11px;border:1px solid var(--line);border-radius:11px;background:#122132;color:var(--ink);cursor:pointer;font:inherit;display:flex;align-items:center;gap:8px;justify-content:center}
+.newbtn:hover{border-color:var(--acc)}
+#convs{flex:1;overflow:auto;padding:4px 8px}
+.conv{padding:10px 12px;border-radius:10px;cursor:pointer;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;display:flex;align-items:center;gap:8px}
+.conv:hover{background:#111e2c;color:var(--ink)}
+.conv.on{background:#13283a;color:var(--ink)}
+.conv .del{margin-left:auto;opacity:0;color:var(--mut);font-size:16px}
+.conv:hover .del{opacity:.8}
+.side-foot{padding:10px 14px;border-top:1px solid var(--line);color:var(--mut);font-size:12px;display:flex;align-items:center;gap:8px;cursor:pointer}
+.side-foot:hover{color:var(--ink)}
+.dot{width:8px;height:8px;border-radius:50%;background:#6a7f91}.dot.ok{background:var(--acc)}
+/* ---- чат ---- */
+#main{flex:1;display:flex;flex-direction:column;min-width:0}
+#top{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
+#top .t{font-weight:600}
+#model{margin-left:auto;background:#0b1622;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font:inherit;cursor:pointer}
+#feed{flex:1;overflow:auto;padding:26px 0}
+.row{max-width:760px;margin:0 auto;padding:0 20px 22px;display:flex;gap:14px}
+.row .av{width:30px;height:30px;border-radius:8px;flex:0 0 30px;margin-top:2px}
+.av.u{background:#1f4e6e}.av.a{background:radial-gradient(circle at 50% 38%,#8ff6e0,#54dbc1 62%,#1f9d8a)}
+.bub{white-space:pre-wrap;overflow-wrap:anywhere}
+.row.u .who,.row.a .who{font-weight:600;font-size:13px;color:var(--mut);margin-bottom:3px}
+.empty{max-width:620px;margin:8vh auto 0;text-align:center;color:var(--mut)}
+.empty h2{color:var(--ink);font-weight:700;font-size:24px;margin:16px 0 6px}
+.suggest{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:20px}
+.chip{border:1px solid var(--line);background:#0f1b29;border-radius:12px;padding:12px 14px;cursor:pointer;color:var(--ink);font-size:14px;max-width:260px;text-align:left}
+.chip:hover{border-color:var(--acc)}
+#composer{border-top:1px solid var(--line);background:var(--panel);padding:14px 18px}
+.cwrap{max-width:760px;margin:0 auto;display:flex;gap:10px;align-items:flex-end;background:#0b1622;border:1px solid var(--line);border-radius:14px;padding:8px 8px 8px 14px}
+.cwrap:focus-within{border-color:var(--acc)}
+#inp{flex:1;background:none;border:none;color:var(--ink);font:inherit;resize:none;max-height:180px;outline:none;padding:6px 0}
+#send{flex:0 0 auto;width:40px;height:40px;border:none;border-radius:10px;background:var(--acc);color:var(--accink);font-size:18px;cursor:pointer}
+#send:disabled{opacity:.5;cursor:default}
+.hint{max-width:760px;margin:6px auto 0;color:#5f7488;font-size:11px;text-align:center}
+/* ---- экран подключения ---- */
+#gate{position:fixed;inset:0;background:radial-gradient(1000px 600px at 50% -10%,#0d2033,#070e17 60%);display:flex;align-items:center;justify-content:center;z-index:50}
+#gate.hide{display:none}
+.card{width:100%;max-width:440px;background:linear-gradient(180deg,#122236,#0e1a28);border:1px solid var(--line);border-radius:20px;padding:28px}
+.card h1{font-size:21px;margin:10px 0 2px}.card .s{color:var(--mut);font-size:13px;margin-bottom:16px}
+.card label{display:block;color:var(--mut);font-size:12px;margin:14px 0 6px}
+.card input{width:100%;padding:12px 13px;border:1px solid var(--line);background:#0a1522;color:#fff;border-radius:11px;font:inherit}
+.card input:focus{outline:none;border-color:var(--acc)}
+.card .go{width:100%;margin-top:18px;padding:13px;border:none;border-radius:12px;cursor:pointer;font:800 15px inherit;color:var(--accink);background:linear-gradient(90deg,#6ff0d6,#54dbc1)}
+.card .st{margin-top:10px;font-size:13px;min-height:18px;color:var(--mut)}.card .st.err{color:#ff9a9a}.card .st.ok{color:var(--acc)}
+.card .lnk{color:var(--mut);font-size:12px;margin-top:12px}
+@media(max-width:720px){#side{display:none}}
+</style></head><body>
+<!-- боковая панель -->
+<div id="side">
+  <div class="brand"><div class="ring"></div><b>Star Gate</b></div>
+  <button class="newbtn" id="bNew">＋ Новая беседа</button>
+  <div id="convs"></div>
+  <div class="side-foot" id="bServer"><span class="dot" id="connDot"></span><span id="connText">не подключено</span></div>
+</div>
+<!-- чат -->
+<div id="main">
+  <div id="top"><span class="t" id="chatTitle">Новая беседа</span>
+    <select id="model" title="Модель ответа">
+      <option value="auto">Авто</option>
+      <option value="cloud">Atlantis (облако)</option>
+      <option value="talk">Разговор</option>
+      <option value="code">Код</option>
+    </select>
+  </div>
+  <div id="feed"></div>
+  <div id="composer">
+    <div class="cwrap">
+      <textarea id="inp" rows="1" placeholder="Напиши сообщение…"></textarea>
+      <button id="send" title="Отправить">➤</button>
+    </div>
+    <div class="hint">Star Gate · ответы даёт облако на сервере. Enter — отправить, Shift+Enter — перенос строки.</div>
+  </div>
+</div>
+<!-- подключение -->
+<div id="gate">
+  <div class="card">
+    <div class="brand" style="padding:0"><div class="ring"></div><b>STAR GATE</b></div>
+    <h1>Подключение к облаку</h1>
+    <div class="s">Клиент говорит с облаком на сервере по API. Введи адрес и ключ (создаётся в панели облака → ключи для приложений).</div>
+    <label>Адрес облака</label><input id="gAddr" placeholder="10.27.224.27:8077" spellcheck="false">
+    <label>API-ключ (n12-…)</label><input id="gKey" placeholder="n12-…" spellcheck="false">
+    <button class="go" id="gGo">Подключиться</button>
+    <div class="st" id="gSt"></div>
+  </div>
+</div>
+<script>
+const $=s=>document.getElementById(s);
+const LS_CFG='n12app_cfg', LS_CV='n12app_convs';
+let cfg={addr:'',key:''}, convs=[], cur=null, busy=false;
+function load(){try{cfg=JSON.parse(localStorage.getItem(LS_CFG))||cfg}catch(e){}
+ try{convs=JSON.parse(localStorage.getItem(LS_CV))||[]}catch(e){}}
+function saveCfg(){try{localStorage.setItem(LS_CFG,JSON.stringify(cfg))}catch(e){}}
+function saveCv(){try{localStorage.setItem(LS_CV,JSON.stringify(convs))}catch(e){}}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+function esc(t){return (t||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
+
+function drawConvs(){const w=$('convs');w.innerHTML='';
+ convs.forEach(c=>{const d=document.createElement('div');d.className='conv'+(c.id===(cur&&cur.id)?' on':'');
+  const t=document.createElement('span');t.textContent=c.title||'Без названия';t.style.cssText='overflow:hidden;text-overflow:ellipsis';
+  const x=document.createElement('span');x.className='del';x.textContent='×';x.title='Удалить';
+  x.onclick=e=>{e.stopPropagation();convs=convs.filter(z=>z!==c);if(cur===c)cur=convs[0]||null;saveCv();drawConvs();drawFeed();};
+  d.appendChild(t);d.appendChild(x);d.onclick=()=>{cur=c;drawConvs();drawFeed();};w.appendChild(d);});}
+
+function newChat(){cur={id:uid(),title:'',session:uid(),msgs:[]};convs.unshift(cur);saveCv();drawConvs();drawFeed();$('inp').focus();}
+
+function drawFeed(){const f=$('feed');f.innerHTML='';
+ $('chatTitle').textContent=(cur&&cur.title)||'Новая беседа';
+ if(!cur||!cur.msgs.length){f.innerHTML='<div class="empty"><div class="ring" style="width:48px;height:48px;margin:0 auto"></div><h2>Чем помочь?</h2><div>Спроси у облака что угодно — ответит выбранная модель.</div>'+
+  '<div class="suggest">'+['Привет, кто ты?','Объясни, как работает плазма','Напиши функцию на Python','Что нового в базе знаний?'].map(s=>`<div class="chip" onclick="pick(this)">${s}</div>`).join('')+'</div></div>';return;}
+ cur.msgs.forEach(m=>{const r=document.createElement('div');r.className='row '+m.role;
+  r.innerHTML=`<div class="av ${m.role}"></div><div><div class="who">${m.role==='u'?'Вы':'Atlantis'}</div><div class="bub">${esc(m.text)}</div></div>`;
+  f.appendChild(r);});
+ f.scrollTop=f.scrollHeight;}
+window.pick=el=>{$('inp').value=el.textContent;send();};
+
+async function send(){
+ if(busy)return; const t=$('inp').value.trim(); if(!t)return;
+ if(!cfg.addr||!cfg.key){openGate();return;}
+ if(!cur)newChat();
+ cur.msgs.push({role:'u',text:t}); if(!cur.title){cur.title=t.slice(0,40);}
+ $('inp').value='';$('inp').style.height='auto';saveCv();drawConvs();drawFeed();
+ const a={role:'a',text:'…'};cur.msgs.push(a);busy=true;$('send').disabled=true;drawFeed();
+ try{
+  const r=await fetch('/ask',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({question:t,mode:$('model').value,session:cur.session,name:cur.title})});
+  const d=await r.json();
+  if(d.ok){a.text=d.text||'(пустой ответ)';
+    if(d.pending){a.text=(d.text?d.text+'\n\n':'')+'…плата думает…';poll(d.pending,a);} }
+  else a.text='Ошибка: '+(d.error||'нет ответа');
+ }catch(e){a.text='Нет связи с облаком: '+e.message;}
+ busy=false;$('send').disabled=false;saveCv();drawFeed();
+}
+async function poll(id,a){
+ for(let i=0;i<30;i++){await new Promise(r=>setTimeout(r,2000));
+  try{const r=await fetch('/result',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});
+   const d=await r.json(); if(d&&d.answer){a.text=d.text||d.answer;saveCv();drawFeed();return;}}catch(e){}}
+}
+
+function openGate(){$('gAddr').value=cfg.addr||'10.27.224.27:8077';$('gKey').value=cfg.key||'';$('gate').classList.remove('hide');$('gAddr').focus();}
+async function connect(){
+ const addr=$('gAddr').value.trim(), key=$('gKey').value.trim();
+ if(!addr){setGate('Введите адрес облака','err');return;}
+ setGate('Проверяю…');
+ try{const r=await fetch('/health',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({addr,key})});
+  const d=await r.json();
+  if(!d.ok){setGate('Облако не отвечает: '+(d.error||'нет связи'),'err');return;}
+  cfg={addr,key};saveCfg();setConn(true,addr);
+  setGate('Готово','ok');$('gate').classList.add('hide');
+  if(!convs.length)newChat();else{cur=convs[0];drawConvs();drawFeed();}
+ }catch(e){setGate('Ошибка: '+e.message,'err');}
+}
+function setGate(t,c){$('gSt').textContent=t;$('gSt').className='st'+(c?' '+c:'');}
+function setConn(ok,addr){$('connDot').className='dot'+(ok?' ok':'');$('connText').textContent=ok?(addr.replace(/^https?:\/\//,'')):'не подключено';}
+
+$('bNew').onclick=newChat;
+$('bServer').onclick=openGate;
+$('gGo').onclick=connect;
+$('gKey').addEventListener('keydown',e=>{if(e.key==='Enter')connect();});
+$('send').onclick=send;
+$('inp').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}});
+$('inp').addEventListener('input',function(){this.style.height='auto';this.style.height=Math.min(this.scrollHeight,180)+'px';});
+
+load();
+if(cfg.addr&&cfg.key){setConn(true,cfg.addr);$('gate').classList.add('hide');if(convs.length){cur=convs[0];}else newChat();drawConvs();drawFeed();}
+else openGate();
+</script></body></html>
