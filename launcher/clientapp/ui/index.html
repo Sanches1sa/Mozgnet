@@ -17,6 +17,10 @@ body{background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,Segoe UI,Rob
 .conv.on{background:#13283a;color:var(--ink)}
 .conv .del{margin-left:auto;opacity:0;color:var(--mut);font-size:16px}
 .conv:hover .del{opacity:.8}
+.tools{border-top:1px solid var(--line);padding:8px 8px 4px}
+.tools-h{color:#5f7488;font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding:4px 8px 6px}
+.tool{padding:9px 12px;border-radius:9px;cursor:pointer;color:var(--mut);font-size:14px;display:flex;align-items:center;gap:9px}
+.tool:hover{background:#111e2c;color:var(--ink)}
 .side-foot{padding:10px 14px;border-top:1px solid var(--line);color:var(--mut);font-size:12px;display:flex;align-items:center;gap:8px;cursor:pointer}
 .side-foot:hover{color:var(--ink)}
 .dot{width:8px;height:8px;border-radius:50%;background:#6a7f91}.dot.ok{background:var(--acc)}
@@ -61,6 +65,12 @@ body{background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,Segoe UI,Rob
   <div class="brand"><div class="ring"></div><b>Star Gate</b></div>
   <button class="newbtn" id="bNew">＋ Новая беседа</button>
   <div id="convs"></div>
+  <div class="tools">
+    <div class="tools-h">Инструменты облака</div>
+    <div class="tool" data-view="applab"><span>🧩</span> App Lab</div>
+    <div class="tool" data-view="desktop"><span>🖥</span> Рабочий стол</div>
+    <div class="tool" data-view=""><span>☁</span> Панель облака</div>
+  </div>
   <div class="side-foot" id="bServer"><span class="dot" id="connDot"></span><span id="connText">не подключено</span></div>
 </div>
 <!-- чат -->
@@ -95,6 +105,7 @@ body{background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,Segoe UI,Rob
   </div>
 </div>
 <script>
+window.__N12CLIENT__=true;           // метка своей страницы клиента (окно не трогает её впрыском)
 const $=s=>document.getElementById(s);
 const LS_CFG='n12app_cfg', LS_CV='n12app_convs';
 let cfg={addr:'',key:''}, convs=[], cur=null, busy=false;
@@ -165,6 +176,12 @@ function setConn(ok,addr){$('connDot').className='dot'+(ok?' ok':'');$('connText
 
 $('bNew').onclick=newChat;
 $('bServer').onclick=openGate;
+// Инструменты облака: открыть экран панели прямо в окне клиента (вход владельца)
+document.querySelectorAll('.tool').forEach(t=>t.onclick=()=>{
+ if(!cfg.addr){openGate();return;}
+ const v=t.dataset.view;
+ location.href=cfg.addr.replace(/\/$/,'')+(v?('/#n12view='+v):'/');
+});
 $('gGo').onclick=connect;
 $('gKey').addEventListener('keydown',e=>{if(e.key==='Enter')connect();});
 $('send').onclick=send;
