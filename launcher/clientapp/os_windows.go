@@ -27,6 +27,10 @@ const injectJS = `
 })();
 `
 
+// openTool на Windows возвращает false: экран облака открывается в этом же окне
+// (webview впрыскивает кнопку «⟵ Чат» и вызывает showView). Отдельное окно не нужно.
+func openTool(url string) bool { return false }
+
 func runUI(home string) {
 	data := filepath.Join(os.Getenv("LOCALAPPDATA"), "neuro12-app", "webview")
 	wv := webview2.NewWithOptions(webview2.WebViewOptions{

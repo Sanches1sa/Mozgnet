@@ -186,6 +186,26 @@ func handler() http.Handler {
 		passThrough(w, code, out)
 	})
 
+	// /tool?view=applab|desktop|"" — открыть экран облака.
+	// Linux: отдельным окном (чат остаётся) -> {opened:true}.
+	// Windows: навигация в этом окне -> {navigate:url} (webview добавит «⟵ Чат»).
+	mux.HandleFunc("/tool", func(w http.ResponseWriter, r *http.Request) {
+		if cfg.Addr == "" {
+			writeJSON(w, 200, map[string]interface{}{"ok": false, "error": "не подключено"})
+			return
+		}
+		view := r.URL.Query().Get("view")
+		url := strings.TrimRight(cfg.Addr, "/") + "/"
+		if view != "" {
+			url += "#n12view=" + view
+		}
+		if openTool(url) {
+			writeJSON(w, 200, map[string]interface{}{"ok": true, "opened": true})
+			return
+		}
+		writeJSON(w, 200, map[string]interface{}{"ok": true, "navigate": url})
+	})
+
 	mux.HandleFunc("/result", func(w http.ResponseWriter, r *http.Request) {
 		if cfg.Addr == "" {
 			writeJSON(w, 200, map[string]interface{}{"ok": false, "error": "не подключено"})

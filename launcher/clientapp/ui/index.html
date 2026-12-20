@@ -177,10 +177,16 @@ function setConn(ok,addr){$('connDot').className='dot'+(ok?' ok':'');$('connText
 $('bNew').onclick=newChat;
 $('bServer').onclick=openGate;
 // Инструменты облака: открыть экран панели прямо в окне клиента (вход владельца)
-document.querySelectorAll('.tool').forEach(t=>t.onclick=()=>{
+document.querySelectorAll('.tool').forEach(t=>t.onclick=async()=>{
  if(!cfg.addr){openGate();return;}
  const v=t.dataset.view;
- location.href=cfg.addr.replace(/\/$/,'')+(v?('/#n12view='+v):'/');
+ try{
+  const r=await fetch('/tool?view='+encodeURIComponent(v||''));
+  const d=await r.json();
+  if(d&&d.navigate){location.href=d.navigate;return;}
+  if(d&&d.opened){return;} // открылось отдельным окном (Linux) — чат остаётся
+ }catch(e){}
+ location.href=cfg.addr.replace(/\/$/,'')+(v?('/#n12view='+v):'/'); // запас
 });
 $('gGo').onclick=connect;
 $('gKey').addEventListener('keydown',e=>{if(e.key==='Enter')connect();});
