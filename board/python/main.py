@@ -275,7 +275,7 @@ except Exception:
 # App Lab отсутствует (из-за него приложение не запускалось), arduino:tts
 # тоже не подключён. LLM и TTS работают ЧЕРЕЗ ОБЛАКО — см. секции [4] и [6].
 
-APP_VERSION = "2.115.1"
+APP_VERSION = "2.115.2"
 import neural_bridge
 
 # ---------------------------------------------------------------------------
@@ -748,6 +748,19 @@ def _mem_cell_key(src):
     """Ключ ячейки: IP/отправитель запроса. Пусто -> 'local' (плата сама)."""
     s = str(src or "").strip()[:60]
     return s or "local"
+
+
+def _sync_vocab():
+    """v2.115.2: словарь мозгу-мосту ПО СЛОВАРЮ (алфавитный dict_top = словарь),
+    НЕ по частоте. Число нейрона -> слово по индексу словаря; так мысли/слова
+    нейронов классифицируются по словарю. Зовётся, когда словарь меняется."""
+    try:
+        with SH.lock:
+            voc = list(SH.dict_top)
+            voc += [w for w in sorted(SH.dict_extra) if w not in SH.dict_set]
+        neural_bridge.set_vocab(voc)
+    except Exception:
+        pass
 
 
 def brain_remember(role, text, src=""):
@@ -2891,11 +2904,7 @@ def load_dicts_async():
                                for k in ("nouns", "verbs", "adjs")}
                 SH.dict_set.update(SH.dict_extra)     # выученные из облака
                 SH.dict_ready = True
-            try:          # v2.115.0: словарь мозгу-мосту ПО ПОРЯДКУ (ранг = индекс):
-                # число нейрона -> слово словаря по этому номеру; каша -> ближайшее/слово по спайкам
-                neural_bridge.set_vocab([w for w in words if w not in _PUNCT_SET])
-            except Exception:
-                pass
+            _sync_vocab()   # v2.115.2: словарь мосту ПО СЛОВАРЮ (алфавит), не по частоте
             log("СЛОВАРЬ", "%d слов + знаки %s (%s) + POS %s за %d мс" %
                 (len(words), " ".join(PUNCT_MARKS), d,
                  {k: len(v) for k, v in SH.dict_pos.items()},
@@ -3159,6 +3168,7 @@ def _dict_overlay_apply():
         if added and not SH.dict_ready:
             SH.dict_ready = True          # словарь, взятый из облака, — готов
     if added:
+        _sync_vocab()   # v2.115.2: словарь вырос — обновить словарь мосту нейронов
         log("СЛОВАРЬ", "из облачной дельты: +%d слов" % added)
 
 
@@ -3317,6 +3327,7 @@ def _dict_cloud_sync():
                         err = e
                 if merged:
                     _dict_overlay_save()
+                    _sync_vocab()   # v2.115.2: словарь вырос — обновить словарь мосту нейронов
                     log("СЛОВАРЬ", "из облака взято +%d слов" % merged)
                 if uploaded:
                     log("СЛОВАРЬ", "в облако выгружено словарей: %d" % uploaded)
