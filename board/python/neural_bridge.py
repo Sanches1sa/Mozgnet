@@ -41,18 +41,38 @@ def to_russian(word):
 # Транслит может дать мусор («rdachu»->«рдачу», «bfdt»->«бфдт») или цифры.
 # Привязываем результат к реальному слову: если оно есть в словаре мозга —
 # берём его; иначе — ближайшее слово словаря; иначе — запасное слово нейрона.
-_VOCAB=set()                     # словарь мозга (его наполняет плата: set_vocab)
+_VOCAB=set()                     # словарь мозга — множество (быстрая проверка)
+_VOCAB_LIST=[]                    # словарь мозга — ПО ПОРЯДКУ (ранг = индекс слова)
 _VOWELS=set('аеёиоуыэюя')
 # запасные слова по номеру нейрона (0..11) — всегда осмысленные, не цифры
 _FALLBACK=('готов','слышу','волна','привет','здесь','ток','сигнал','эхо','покой','облако','мысль','ответ')
 
 def set_vocab(words):
-    """Плата передаёт словарь известных слов — к нему привязываются нейроны."""
-    global _VOCAB
+    """Плата передаёт словарь известных слов ПО ПОРЯДКУ (ранг = индекс).
+    Нейрон шлёт число — это индекс слова в словаре; так цифры складываются в
+    слова. Множество _VOCAB — для быстрой проверки «слово известно»."""
+    global _VOCAB,_VOCAB_LIST
     try:
-        _VOCAB=set(str(w).strip().lower() for w in words if w and re.fullmatch(r'[а-яё-]{2,}',str(w).strip().lower()))
+        lst=[]
+        seen=set()
+        for w in words:
+            w=str(w).strip().lower()
+            # индекс = ранг слова в словаре платы; однобуквенные (и, я, в, с) тоже слова
+            if w and w not in seen and re.fullmatch(r'[а-яё-]{1,}',w):
+                seen.add(w);lst.append(w)
+        _VOCAB_LIST=lst
+        _VOCAB=seen
     except Exception:
-        _VOCAB=set()
+        _VOCAB=set();_VOCAB_LIST=[]
+
+def word_by_number(n):
+    """Число нейрона -> слово словаря по индексу (ранг). '' если словаря нет."""
+    if not _VOCAB_LIST:
+        return ''
+    try:
+        return _VOCAB_LIST[int(n)%len(_VOCAB_LIST)]
+    except Exception:
+        return ''
 
 def _good(w):
     """Это настоящее русское слово (кириллица, есть гласная, не цифры)?"""
@@ -84,16 +104,28 @@ def _nearest(w):
         if d==1:break
     return best
 
-def to_word(raw,idx=0):
-    """Сигнал нейрона -> осмысленное русское слово (не цифры, не каша)."""
+def to_word(raw,idx=0,number=None):
+    """Сигнал нейрона -> слово. Если нейрон прислал ЧИСЛО — это индекс слова в
+    словаре (цифры складываются в слова). Иначе — слово/ближайшее из словаря;
+    если и число нейрона (спайки) есть — берём слово по нему; иначе запасное."""
+    raw=str(raw or '').strip().lower()
+    # 1) нейрон прислал число -> слово словаря по этому номеру (ранг)
+    if re.fullmatch(r'\d{1,10}',raw):
+        w=word_by_number(raw)
+        if w:return w
     ru=to_russian(raw)
+    # 2) настоящее слово (есть в словаре или словарь не загружен)
     if _good(ru) and (not _VOCAB or ru in _VOCAB):
         return ru
+    # 3) близкое слово словаря
     near=_nearest(ru) if _good(ru) else ''
     if near:return near
+    # 4) каша/нет слова -> слово по числу нейрона (спайки), затем запасное
+    w=word_by_number(number) if number not in (None,0) else ''
+    if w:return w
     if _good(ru) and not _VOCAB:          # словарь не загружен — оставляем слово
         return ru
-    return _FALLBACK[idx%len(_FALLBACK)]  # цифры/каша -> запасное слово нейрона
+    return _FALLBACK[idx%len(_FALLBACK)]  # нечем сопоставить -> запасное слово нейрона
 
 class NeuronBus:
     def __init__(self):
@@ -111,7 +143,7 @@ class NeuronBus:
             if not 0<=i<12 or i in rows:raise ValueError('Duplicate/invalid neuron ID')
             # v2.98.2: слово нейрона может содержать знаки/пробелы/мусор — вычищаем, а не бросаем весь кадр
             word=re.sub(r'[^а-яёa-zA-ZА-ЯЁ0-9_-]','',m[4])[:48]
-            raw=word.lower();rows[i]=dict(id=i,online=m[2]=='1',spikes=min(1000000,int(m[3])),word=to_word(raw,i),raw=raw)
+            raw=word.lower();_sp=min(1000000,int(m[3]));rows[i]=dict(id=i,online=m[2]=='1',spikes=_sp,word=to_word(raw,i,number=_sp),raw=raw)
         if len(rows)!=12:raise ValueError('All 12 neuron slots are required')
         now=time.monotonic()
         with self.cv:

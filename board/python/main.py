@@ -275,7 +275,7 @@ except Exception:
 # App Lab отсутствует (из-за него приложение не запускалось), arduino:tts
 # тоже не подключён. LLM и TTS работают ЧЕРЕЗ ОБЛАКО — см. секции [4] и [6].
 
-APP_VERSION = "2.115.0"
+APP_VERSION = "2.115.1"
 import neural_bridge
 
 # ---------------------------------------------------------------------------
@@ -2891,8 +2891,9 @@ def load_dicts_async():
                                for k in ("nouns", "verbs", "adjs")}
                 SH.dict_set.update(SH.dict_extra)     # выученные из облака
                 SH.dict_ready = True
-            try:          # v2.115.0: словарь мозгу-мосту — нейроны выдают слова из словаря, а не кашу
-                neural_bridge.set_vocab(SH.dict_set)
+            try:          # v2.115.0: словарь мозгу-мосту ПО ПОРЯДКУ (ранг = индекс):
+                # число нейрона -> слово словаря по этому номеру; каша -> ближайшее/слово по спайкам
+                neural_bridge.set_vocab([w for w in words if w not in _PUNCT_SET])
             except Exception:
                 pass
             log("СЛОВАРЬ", "%d слов + знаки %s (%s) + POS %s за %d мс" %
