@@ -275,7 +275,7 @@ except Exception:
 # App Lab отсутствует (из-за него приложение не запускалось), arduino:tts
 # тоже не подключён. LLM и TTS работают ЧЕРЕЗ ОБЛАКО — см. секции [4] и [6].
 
-APP_VERSION = "2.114.0"
+APP_VERSION = "2.115.0"
 import neural_bridge
 
 # ---------------------------------------------------------------------------
@@ -508,17 +508,19 @@ def load_memory():
             continue
         if isinstance(data, list):
             return {"memory": [m for m in data if isinstance(m, dict)][-60:],
-                    "chat": [], "state": {}, "ts": 0}
+                    "chat": [], "state": {}, "ts": 0, "cells": {}}
         if isinstance(data, dict):
             st = data.get("state")
+            _cells = data.get("cells")
             return {"memory": [m for m in (data.get("memory") or [])
                                if isinstance(m, dict)][-60:],
                     "chat": [m for m in (data.get("chat") or [])
                              if isinstance(m, dict)][-300:],
                     "state": st if isinstance(st, dict) else {},
-                    "ts": int(data.get("ts") or 0)}
+                    "ts": int(data.get("ts") or 0),
+                    "cells": _cells if isinstance(_cells, dict) else {}}
         break
-    return {"memory": [], "chat": [], "state": {}, "ts": 0}
+    return {"memory": [], "chat": [], "state": {}, "ts": 0, "cells": {}}
 
 
 def save_memory(bundle):
@@ -597,6 +599,10 @@ class Shared:
         self.messages = deque(maxlen=300)   # чат: {seq,role,zone,text,ts}
         _b = load_memory()                   # бандл памяти прошлого запуска
         self.memory = _b["memory"]           # [{'role','text'}] для LLM
+        # v2.115.0: ПАМЯТЬ ПО ЯЧЕЙКАМ — диалоги/IP запросов (дефрагментация):
+        # {cell -> [{role,text,ts,hz,shz}]}, cell = IP/отправитель запроса.
+        self.mem_cells = {k: list(v) for k, v in (_b.get("cells") or {}).items()
+                          if isinstance(v, list)}
         # живые данные скетча (on_state / on_msg / on_letter / on_word / on_say)
         self.gen_hz = 0
         self.ltr = 0
@@ -734,21 +740,111 @@ def add_message(role, text, zone="", user=""):
     return item
 
 
-def brain_remember(role, text):
+MEM_CELL_CAP = 40        # реплик на ячейку (диалог/IP)
+MEM_CELLS_CAP = 64       # сколько диалогов/адресов держим
+
+
+def _mem_cell_key(src):
+    """Ключ ячейки: IP/отправитель запроса. Пусто -> 'local' (плата сама)."""
+    s = str(src or "").strip()[:60]
+    return s or "local"
+
+
+def brain_remember(role, text, src=""):
+    cell = _mem_cell_key(src)
     with SH.lock:
-        SH.memory.append({"role": role, "text": str(text)[:THOUGHT_CHARS],
-                          "hz": int(SH.gen_hz or 0),   # v2.44
-                          "shz": _signed_hz()})        # v2.55
+        rec = {"role": role, "text": str(text)[:THOUGHT_CHARS],
+               "hz": int(SH.gen_hz or 0),   # v2.44
+               "shz": _signed_hz(),          # v2.55
+               "src": cell, "ts": int(time.time())}
+        SH.memory.append(dict(rec))
         if len(SH.memory) > 60:
             del SH.memory[:len(SH.memory) - 60]
+        # v2.115.0: та же реплика — в ячейку своего диалога/IP (дефрагментация)
+        cells = SH.mem_cells
+        bucket = cells.setdefault(cell, [])
+        bucket.append(rec)
+        if len(bucket) > MEM_CELL_CAP:
+            del bucket[:len(bucket) - MEM_CELL_CAP]
+        if len(cells) > MEM_CELLS_CAP:        # держим самые свежие диалоги
+            for k in sorted(cells, key=lambda k: cells[k][-1].get("ts", 0))[:len(cells) - MEM_CELLS_CAP]:
+                if k != "local":
+                    cells.pop(k, None)
         SH.mem_dirty = True                 # файл запишет mem_sync_tick
     # v2.25: диалог — материал для нейросети (обучение фоном, через очередь)
     try:
-        
+
         if not str(text).startswith(("💬 «", "🗣 «")):
             mn_feed(str(text)[:THOUGHT_CHARS], "", "диалог")
     except Exception:
         pass
+
+
+def defrag_memory():
+    """v2.115.0: ДЕФРАГМЕНТАЦИЯ ПАМЯТИ. Раскладывает плоскую память по ячейкам
+    (диалог/IP запроса), убирает подряд идущие дубли и пустые, подрезает каждую
+    ячейку и общее число ячеек. Возвращает сводку {cells, msgs}."""
+    with SH.lock:
+        cells = {}
+        # собрать из ячеек + из плоской памяти (на случай нетегированных реплик);
+        # дубли отсекаем по содержимому (src, role, text, ts), не по объекту.
+        src_rows = []
+        seen = set()
+
+        def _key(r, cell):
+            return (cell, r.get("role"), str(r.get("text") or "")[:120], int(r.get("ts") or 0))
+        for k, v in SH.mem_cells.items():
+            for r in v:
+                cell = _mem_cell_key(r.get("src") or k)
+                kk = _key(r, cell)
+                if kk in seen:
+                    continue
+                seen.add(kk)
+                src_rows.append(dict(r, src=cell))
+        for r in SH.memory:
+            cell = _mem_cell_key(r.get("src"))
+            kk = _key(r, cell)
+            if kk in seen:
+                continue
+            seen.add(kk)
+            src_rows.append(dict(r, src=cell))
+        src_rows.sort(key=lambda r: r.get("ts", 0))
+        for r in src_rows:
+            txt = str(r.get("text") or "").strip()
+            if not txt:
+                continue
+            cell = _mem_cell_key(r.get("src"))
+            b = cells.setdefault(cell, [])
+            if b and b[-1].get("text") == txt and b[-1].get("role") == r.get("role"):
+                continue               # подряд идущий дубль
+            b.append({"role": r.get("role") or "", "text": txt,
+                      "hz": int(r.get("hz") or 0), "shz": r.get("shz"),
+                      "src": cell, "ts": int(r.get("ts") or 0)})
+        for k in list(cells):
+            if len(cells[k]) > MEM_CELL_CAP:
+                cells[k] = cells[k][-MEM_CELL_CAP:]
+        if len(cells) > MEM_CELLS_CAP:
+            keep = sorted(cells, key=lambda k: (k == "local", cells[k][-1].get("ts", 0)), reverse=True)[:MEM_CELLS_CAP]
+            cells = {k: cells[k] for k in keep}
+        SH.mem_cells = cells
+        SH.mem_dirty = True
+        n = sum(len(v) for v in cells.values())
+    log("ПАМЯТЬ", "дефрагментация: %d диалогов/адресов, %d реплик" % (len(cells), n))
+    return {"cells": len(cells), "msgs": n}
+
+
+def memory_cells_summary():
+    """Сводка ячеек памяти для UI: по диалогам/IP — сколько реплик и когда."""
+    with SH.lock:
+        out = []
+        for k, v in SH.mem_cells.items():
+            if not v:
+                continue
+            out.append({"cell": k, "count": len(v),
+                        "last": int(v[-1].get("ts") or 0),
+                        "preview": str(v[-1].get("text") or "")[:60]})
+    out.sort(key=lambda x: -x["last"])
+    return out
 
 
 def _set_llm_state(via, ok, err=""):
@@ -861,6 +957,7 @@ def cloud_tick():
 MEM_SAVE_PERIOD = 30.0        # сек между фоновыми выгрузками в облако
 _mem_last_save = [0.0]        # последняя запись ЛОКАЛЬНОГО файла
 _mem_last_push = [0.0]        # последняя выгрузка в облако
+_mem_defrag_at = [0.0]        # v2.115.0: последняя дефрагментация памяти
 _mem_pull_done = [False]      # стартовое восстановление уже пытались?
 
 
@@ -950,6 +1047,7 @@ def memory_bundle():
             "device": _hostname(),
             "memory": _mem1,
             "chat": _chat1,
+            "cells": {k: v[-MEM_CELL_CAP:] for k, v in SH.mem_cells.items() if v},  # v2.115.0: память по диалогам/IP
             "state": {"teach_count": SH.teach_count,
                       "letters_made": SH.letters_made,
                       "words_made": SH.words_made,
@@ -1941,6 +2039,13 @@ def mem_sync_tick():
         read_tick()                       # v2.91: читаю то, чего не знала
     except Exception:
         pass
+    # v2.115.0: дефрагментация памяти раз в 5 минут (ячейки по диалогам/IP)
+    if now - _mem_defrag_at[0] >= 300.0:
+        _mem_defrag_at[0] = now
+        try:
+            defrag_memory()
+        except Exception:
+            pass
     with SH.lock:
         dirty = SH.mem_dirty
         configured = bool(CFG.get("mem_sync"))
@@ -2786,6 +2891,10 @@ def load_dicts_async():
                                for k in ("nouns", "verbs", "adjs")}
                 SH.dict_set.update(SH.dict_extra)     # выученные из облака
                 SH.dict_ready = True
+            try:          # v2.115.0: словарь мозгу-мосту — нейроны выдают слова из словаря, а не кашу
+                neural_bridge.set_vocab(SH.dict_set)
+            except Exception:
+                pass
             log("СЛОВАРЬ", "%d слов + знаки %s (%s) + POS %s за %d мс" %
                 (len(words), " ".join(PUNCT_MARKS), d,
                  {k: len(v) for k, v in SH.dict_pos.items()},
@@ -9104,7 +9213,8 @@ def _brainmail_handle(m):
         log("МОЗГ-ПОЧТА", "мысль облака:", txt[:60])
         return
     log("МОЗГ-ПОЧТА", frm, "пишет:", txt[:60])
-    brain_remember("user", txt[:400])
+    _src = str(m.get("ip") or m.get("addr") or frm)   # v2.115.0: ячейка диалога/IP запроса
+    brain_remember("user", txt[:400], src=_src)
     try:          # v2.17: нейроны слушают письма единого мозга
         nn_excite(nn_stems(txt), 0.4)
     except Exception:
@@ -9170,7 +9280,7 @@ def _brainmail_handle(m):
         time.sleep(_ANSWER_RETRY_WAIT)   # v2.21: письмо нельзя терять — ретрай
         r, err = _http_json_err(url + "/api/brain/answer", payload,
                                 token=token, timeout=BRIN_TIMEOUT)
-    brain_remember("bot", reply[:400])
+    brain_remember("bot", reply[:400], src=_src)
     _mail_set(answered=int(SH.brainmail.get("answered", 0)) + 1,
               letters=int(SH.brainmail.get("letters", 0)) + 1,
               last_from=frm, err=("" if r and r.get("ok") else err or "не ушло"))

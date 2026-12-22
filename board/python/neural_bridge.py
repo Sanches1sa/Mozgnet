@@ -37,6 +37,64 @@ def to_russian(word):
             elif ch=='x':out.append('кс')
     return ''.join(out)
 
+# v2.115.0: НЕЙРОНЫ ОТВЕЧАЮТ СЛОВАМИ, А НЕ ЦИФРАМИ/КАШЕЙ.
+# Транслит может дать мусор («rdachu»->«рдачу», «bfdt»->«бфдт») или цифры.
+# Привязываем результат к реальному слову: если оно есть в словаре мозга —
+# берём его; иначе — ближайшее слово словаря; иначе — запасное слово нейрона.
+_VOCAB=set()                     # словарь мозга (его наполняет плата: set_vocab)
+_VOWELS=set('аеёиоуыэюя')
+# запасные слова по номеру нейрона (0..11) — всегда осмысленные, не цифры
+_FALLBACK=('готов','слышу','волна','привет','здесь','ток','сигнал','эхо','покой','облако','мысль','ответ')
+
+def set_vocab(words):
+    """Плата передаёт словарь известных слов — к нему привязываются нейроны."""
+    global _VOCAB
+    try:
+        _VOCAB=set(str(w).strip().lower() for w in words if w and re.fullmatch(r'[а-яё-]{2,}',str(w).strip().lower()))
+    except Exception:
+        _VOCAB=set()
+
+def _good(w):
+    """Это настоящее русское слово (кириллица, есть гласная, не цифры)?"""
+    return bool(w) and bool(re.fullmatch(r'[а-яё-]{2,}',w)) and any(c in _VOWELS for c in w)
+
+def _dist(a,b):
+    """Дешёвое расстояние Левенштейна (для коротких слов)."""
+    if a==b:return 0
+    la,lb=len(a),len(b)
+    if abs(la-lb)>2:return 9
+    prev=list(range(lb+1))
+    for i,ca in enumerate(a,1):
+        cur=[i]
+        for j,cb in enumerate(b,1):
+            cur.append(min(prev[j]+1,cur[-1]+1,prev[j-1]+(ca!=cb)))
+        prev=cur
+    return prev[-1]
+
+def _nearest(w):
+    """Ближайшее слово словаря к w (по первой букве, расстояние<=2)."""
+    if not _VOCAB:return ''
+    if w in _VOCAB:return w
+    best,bd='',3
+    pref=w[:1]
+    for cand in _VOCAB:
+        if cand[:1]!=pref or abs(len(cand)-len(w))>2:continue
+        d=_dist(w,cand)
+        if d<bd:best,bd=cand,d
+        if d==1:break
+    return best
+
+def to_word(raw,idx=0):
+    """Сигнал нейрона -> осмысленное русское слово (не цифры, не каша)."""
+    ru=to_russian(raw)
+    if _good(ru) and (not _VOCAB or ru in _VOCAB):
+        return ru
+    near=_nearest(ru) if _good(ru) else ''
+    if near:return near
+    if _good(ru) and not _VOCAB:          # словарь не загружен — оставляем слово
+        return ru
+    return _FALLBACK[idx%len(_FALLBACK)]  # цифры/каша -> запасное слово нейрона
+
 class NeuronBus:
     def __init__(self):
         self.cv=threading.Condition();self.session=uuid.uuid4().hex;self.seq=0;self.ts=0;self.history=[collections.deque() for _ in range(12)];self.nodes=[dict(id=i,online=False,spikes=0,word='',pulse=0) for i in range(12)];self.rejected=0;self.last_error='';self.last_packet=''
@@ -53,7 +111,7 @@ class NeuronBus:
             if not 0<=i<12 or i in rows:raise ValueError('Duplicate/invalid neuron ID')
             # v2.98.2: слово нейрона может содержать знаки/пробелы/мусор — вычищаем, а не бросаем весь кадр
             word=re.sub(r'[^а-яёa-zA-ZА-ЯЁ0-9_-]','',m[4])[:48]
-            raw=word.lower();rows[i]=dict(id=i,online=m[2]=='1',spikes=min(1000000,int(m[3])),word=to_russian(raw),raw=raw)
+            raw=word.lower();rows[i]=dict(id=i,online=m[2]=='1',spikes=min(1000000,int(m[3])),word=to_word(raw,i),raw=raw)
         if len(rows)!=12:raise ValueError('All 12 neuron slots are required')
         now=time.monotonic()
         with self.cv:
